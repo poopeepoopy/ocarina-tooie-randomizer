@@ -1,0 +1,34 @@
+diff --git a/src/fast/backends/gfx_dxgi.cpp b/src/fast/backends/gfx_dxgi.cpp
+index 5b2a00d..bc0dd94 100644
+--- a/src/fast/backends/gfx_dxgi.cpp
++++ b/src/fast/backends/gfx_dxgi.cpp
+@@ -1,5 +1,8 @@
+ #if defined(ENABLE_DX11) || defined(ENABLE_DX12)
+ 
++#ifdef CROSSOVER
++#include "crossover_client.h"
++#endif
+ #include <stdint.h>
+ #include <math.h>
+ 
+@@ -150,6 +153,10 @@ void GfxWindowBackendDXGI::ToggleBorderlessWindowFullScreen(bool enable, bool ca
+     // sync interval of latency extra. On Win 10 however (maybe Win 8 too), due to
+     // "fullscreen optimizations" the latency is eliminated.
+ 
++#ifdef CROSSOVER
++    // The window is a child of the crossover window, which sets its size.
++    return;
++#endif
+     if (enable == mFullScreen) {
+         return;
+     }
+@@ -587,6 +594,9 @@ void GfxWindowBackendDXGI::Init(const char* game_name, const char* gfx_api_name,
+ 
+     h_wnd = CreateWindowW(WINCLASS_NAME, w_title, WS_OVERLAPPEDWINDOW, posX + wr.left, posY + wr.top, current_width,
+                           current_height, nullptr, nullptr, nullptr, this);
++#ifdef CROSSOVER
++    crossover_adopt_window(h_wnd);
++#endif
+ 
+     LoadDxgi();
+ 

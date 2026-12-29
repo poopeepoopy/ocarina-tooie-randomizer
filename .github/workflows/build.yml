@@ -1,0 +1,153 @@
+name: Build
+# Started by hand only, once there is something to test: every build costs minutes.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+# Each game is kept after it is built, and is built again only when one of the files
+# in its key changes. Raise the key's number after changing a game's steps here.
+jobs:
+  oot:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for this game already built
+        id: built
+        uses: actions/cache/restore@v4
+        with:
+          key: built-oot-2-${{ hashFiles('sources.env', 'fetch.sh', 'client/**', 'include/**', 'patches/oot*.patch') }}
+          path: out
+      - name: Fetch the source
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: ./fetch.sh oot
+      - run: choco install ninja -y
+        if: steps.built.outputs.cache-hit != 'true'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.built.outputs.cache-hit != 'true'
+      - name: Restore the libraries
+        if: steps.built.outputs.cache-hit != 'true'
+        id: vcpkg
+        uses: actions/cache/restore@v4
+        with:
+          key: vcpkg-${{ hashFiles('sources.env') }}
+          path: src-oot/vcpkg
+      - uses: hendrikmuhs/ccache-action@v1.2
+        if: steps.built.outputs.cache-hit != 'true'
+        with: { variant: sccache, max-size: 2G, key: oot }
+      - name: Build the libraries
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          $env:VCPKG_ROOT = "$PWD/src-oot/vcpkg"
+          $dir = "$PWD".Replace('\', '/')
+          cmake -S src-oot -B build-oot -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache -DBUILD_REMOTE_CONTROL=1 "-DCROSSOVER_DIR=$dir"
+          exit $LASTEXITCODE
+      # Saved here, so that a failure further on does not throw them away.
+      - name: Save the libraries
+        if: steps.built.outputs.cache-hit != 'true' && steps.vcpkg.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: vcpkg-${{ hashFiles('sources.env') }}
+          path: src-oot/vcpkg
+      - name: Pack the port's own assets
+        if: steps.built.outputs.cache-hit != 'true'
+        timeout-minutes: 20
+        run: cmake --build build-oot --target GenerateSohOtr
+      - name: Compile the game
+        if: steps.built.outputs.cache-hit != 'true'
+        timeout-minutes: 120
+        run: cmake --build build-oot --target soh -- -k 0 # every error at once
+      - name: Collect
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir out
+          cp src-oot/x64/Release/soh.dll out/oot.dll
+          cp src-oot/soh.o2r out/
+          cp src-oot/docs/CREDITS.md out/Ship-credits.md
+          mkdir out/networking && cp build-oot/soh/networking/cacert.pem out/networking/
+          cp -r src-oot/x64/Release/assets out/assets
+          ls -la out out/assets
+      - name: Keep the built game
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.built.outputs.cache-primary-key }}
+          path: out
+      - uses: actions/upload-artifact@v4
+        with: { name: oot, path: out, retention-days: 1, if-no-files-found: error }
+
+  tooie:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look for this game already built
+        id: built
+        uses: actions/cache/restore@v4
+        with:
+          key: built-tooie-1-${{ hashFiles('sources.env', 'fetch.sh', 'client/**', 'include/**', 'patches/tooie.patch') }}
+          path: out
+      - name: Fetch the source
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: ./fetch.sh tooie
+      - name: Apply the port's own dependency patches
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: src-tooie
+        run: python tools/setup_deps.py
+      - run: choco install ninja -y
+        if: steps.built.outputs.cache-hit != 'true'
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.built.outputs.cache-hit != 'true'
+      - uses: hendrikmuhs/ccache-action@v1.2
+        if: steps.built.outputs.cache-hit != 'true'
+        with: { variant: sccache, max-size: 1G, key: tooie }
+      - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $dir = "$PWD".Replace('\', '/')
+          cmake -S src-tooie -B build-tooie -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache "-DCROSSOVER_DIR=$dir"
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build build-tooie --target BanjoTooieRecompiled
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Collect
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          mkdir out
+          cp build-tooie/BanjoTooieRecompiled.dll out/tooie.dll
+          cp build-tooie/{SDL2,dxil,dxcompiler}.dll out/
+          cp -r src-tooie/assets out/assets
+          touch out/portable.txt # keeps saves and logs in this folder
+      - name: Keep the built game
+        if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.built.outputs.cache-primary-key }}
+          path: out
+      - uses: actions/upload-artifact@v4
+        with: { name: tooie, path: out, retention-days: 1, if-no-files-found: error }
+
+  package:
+    needs: [oot, tooie]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build-host && cmake --build build-host --config Release
+        shell: bash
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: cp build-host/Release/Crossover.exe music/banjos-song.mp3 COPYING CREDITS.md out/ && ls -la out out/assets
+        shell: bash
+      # There are no ROMs or sound card here, so this shows only whether both
+      # games load together and open their windows. It never fails the build.
+      - name: Start it without ROMs
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: ./test/smoke.ps1 out
+      - uses: actions/upload-artifact@v4
+        with: { name: Crossover, path: out, retention-days: 3, if-no-files-found: error }

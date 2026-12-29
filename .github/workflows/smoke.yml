@@ -1,0 +1,27 @@
+# Starts an already finished build again, without compiling anything.
+name: Start a finished build
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "The build.yml run whose games to use (same CROSSOVER_ABI)", required: true }
+permissions:
+  contents: read
+  actions: read
+jobs:
+  start:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Crossover, path: out, run-id: "${{ inputs.run }}", github-token: "${{ github.token }}" }
+      - shell: bash
+        run: cmake -S . -B build-host && cmake --build build-host --config Release && cp build-host/Release/Crossover.exe out/
+      - shell: pwsh
+        run: ./test/smoke.ps1 out
+      - shell: pwsh
+        run: ./test/smoke.ps1 out 0
+      - shell: pwsh
+        run: ./test/smoke.ps1 out 1
+      - uses: actions/upload-artifact@v4
+        with: { name: Crossover, path: out, retention-days: 1, if-no-files-found: error }

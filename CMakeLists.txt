@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(Crossover LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
+add_executable(Crossover WIN32 host/main.cpp host/shared_save.cpp)
+target_include_directories(Crossover PRIVATE include)
+target_compile_definitions(Crossover PRIVATE _WIN32_WINNT=0x0A00)

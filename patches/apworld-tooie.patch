@@ -1,0 +1,33 @@
+diff --git a/worlds/banjo_tooie_recomp/Options.py b/worlds/banjo_tooie_recomp/Options.py
+index 74cf5e6..6ec9861 100644
+--- a/worlds/banjo_tooie_recomp/Options.py
++++ b/worlds/banjo_tooie_recomp/Options.py
+@@ -727,8 +727,18 @@ class RandomizeWarpPads(Toggle):
+     display_name = "Randomize Warp Pads"
+ 
+ 
++class CrossoverStartingGame(Choice):
++    """For the Ocarina of Time + Banjo-Tooie crossover: the game that a new save starts in.
++    Without the crossover it does nothing."""
++    display_name = "Crossover Starting Game"
++    option_ocarina_of_time = 0
++    option_banjo_tooie = 1
++    default = "random"
++
++
+ @dataclass
+ class BanjoTooieOptions(PerGameCommonOptions):
++    crossover_starting_game: CrossoverStartingGame
+     tag_link: TagLink
+     death_link: DeathLink
+ 
+@@ -826,6 +836,9 @@ class BanjoTooieOptions(PerGameCommonOptions):
+ 
+ 
+ bt_option_groups: List[OptionGroup] = [
++    OptionGroup("Ocarina of Time Crossover", [
++        CrossoverStartingGame,
++    ]),
+     OptionGroup("Victory Condition", [
+         VictoryCondition,
+         OpenHag1,
